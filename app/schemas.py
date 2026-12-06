@@ -56,6 +56,11 @@ class RoomOut(ORM, RoomBase):
     is_active: bool
 
 
+class BusySlot(ORM):
+    start_time: datetime
+    end_time: datetime
+
+
 # ---------- services ----------
 class ServiceBase(BaseModel):
     name: str = Field(min_length=1, max_length=255)

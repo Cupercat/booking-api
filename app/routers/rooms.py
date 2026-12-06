@@ -1,6 +1,7 @@
 import hashlib
 import json
 import logging
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -10,9 +11,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.db import get_session
-from app.models import Room
+from app.models import Booking, Room
 from app.redis_client import redis
-from app.schemas import RoomOut
+from app.schemas import BusySlot, RoomOut
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/rooms", tags=["rooms"])
@@ -91,3 +92,37 @@ async def get_room(room_id: int, session: AsyncSession = Depends(get_session)):
     if room is None or not room.is_active:
         raise HTTPException(404, "Помещение не найдено")
     return room
+
+
+@router.get("/{room_id}/busy", response_model=list[BusySlot],
+            summary="Занятые интервалы помещения")
+async def room_busy_slots(
+    room_id: int,
+    date_from: datetime | None = Query(None, description="Начало периода (с часовым поясом); по умолчанию — сейчас"),
+    date_to: datetime | None = Query(None, description="Конец периода; по умолчанию — через 30 дней"),
+    session: AsyncSession = Depends(get_session),
+):
+    """Активные брони без данных о людях — чтобы заранее видеть свободное время."""
+    room = await session.get(Room, room_id)
+    if room is None or not room.is_active:
+        raise HTTPException(404, "Помещение не найдено")
+    now = datetime.now(timezone.utc)
+    start = date_from or now
+    end = date_to or (start + timedelta(days=30))
+    if start.tzinfo is None or end.tzinfo is None:
+        raise HTTPException(422, "Укажите время с часовым поясом, например 2026-12-01T10:00:00+03:00")
+    if end <= start:
+        raise HTTPException(422, "date_to должен быть позже date_from")
+    if end - start > timedelta(days=92):
+        raise HTTPException(422, "Период не больше 92 дней")
+    rows = await session.execute(
+        select(Booking.start_time, Booking.end_time)
+        .where(
+            Booking.room_id == room_id,
+            Booking.status == "active",
+            Booking.start_time < end,
+            Booking.end_time > start,
+        )
+        .order_by(Booking.start_time)
+    )
+    return [BusySlot(start_time=a, end_time=b) for a, b in rows.all()]

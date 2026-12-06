@@ -83,3 +83,15 @@ async def test_search_and_auth_required(client):
     assert (await client.get("/bookings")).status_code == 401
     r = await client.get("/rooms", params={"q": "альфа"})
     assert r.status_code == 200
+
+
+async def test_busy_slots(client):
+    h = await make_user(client)
+    room = await new_room(client)
+    s, e = slot(days=50)
+    await client.post("/bookings", headers=h, json={
+        "room_id": room, "start_time": s.isoformat(), "end_time": e.isoformat()})
+    r = await client.get(f"/rooms/{room}/busy", params={
+        "date_from": (s - timedelta(hours=1)).isoformat(),
+        "date_to": (e + timedelta(hours=1)).isoformat()})
+    assert r.status_code == 200 and len(r.json()) == 1

@@ -23,6 +23,7 @@ docker compose up --build
 | GET | `/users/me` | мой профиль |
 | GET | `/rooms` | каталог: `q` (ILIKE по названию), `min_price`, `max_price`, `min_capacity`, `max_capacity`, `limit`, `offset`; кеш 5 мин |
 | GET | `/rooms/{id}` | помещение |
+| GET | `/rooms/{id}/busy` | занятые интервалы (`date_from`, `date_to`, по умолчанию 30 дней вперёд) |
 | GET | `/services` | доступные услуги |
 | POST | `/bookings` | создать бронь (можно сразу с `services`) |
 | GET | `/bookings`, `/bookings/{id}` | мои брони |
